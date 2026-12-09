@@ -51,7 +51,7 @@
   function currentCode() { return (PWL.getCode ? PWL.getCode() : "") || ""; }
   // Must match the projects.code CHECK in supabase-schema.sql. Count code points
   // (Array.from), the way Postgres char_length does, so emoji aren't over-counted.
-  const MAX_CODE_CHARS = 50000;
+  const MAX_CODE_CHARS = 200000;
   function codeChars(s) { return Array.from(String(s)).length; }
   function detectKind(code) {
     // game3d first, and \b on the 2D test, because "import game" is a prefix of
