@@ -51,6 +51,7 @@
   let assetTotal = 0;
   let assetPager = null;
   let assetSearch = "";
+  let assetSort = "top";  // "top" = most upvoted first, "new" = newest first
   let assetLoadId = 0;    // only the newest request may draw, so typing fast can't show stale results
   let votesOn = null;     // null until we know; false when the asset-votes migration hasn't run
   let votedAssets = new Set();   // ids the signed-in person has upvoted
@@ -100,9 +101,11 @@
     // supabase-migration-asset-votes.sql has run: until then, ask without them.
     const COLS = "id,name,svg,author_id,profiles!author_id(display_name)";
     const build = function (withVotes) {
-      return sb.from("assets")
-        .select(COLS + (withVotes ? ",vote_count,remix_of" : ""), { count: "exact" })
-        .order("created_at", { ascending: false })
+      let q = sb.from("assets")
+        .select(COLS + (withVotes ? ",vote_count,remix_of" : ""), { count: "exact" });
+      // Most upvoted first needs vote_count; without it, newest is the only order.
+      if (withVotes && assetSort === "top") q = q.order("vote_count", { ascending: false });
+      return q.order("created_at", { ascending: false })
         .range(from, from + ASSETS_PER_PAGE - 1);
     };
     let assetOr = null;
@@ -162,6 +165,16 @@
     }
     input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(go, 350); });
     form.addEventListener("submit", function (e) { e.preventDefault(); go(); });
+    // Most upvoted or newest first. Changing it starts again from page 1.
+    const sort = form.querySelector("select");
+    if (sort) {
+      sort.value = assetSort;
+      sort.addEventListener("change", function () {
+        assetSort = sort.value === "new" ? "new" : "top";
+        assetPage = 0;
+        loadCommunityAssets();
+      });
+    }
   })();
 
   const PALETTE = ["#4f46e5", "#ef4444", "#f59e0b", "#ffd43b", "#22c55e", "#14b8a6",
