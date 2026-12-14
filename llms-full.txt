@@ -1306,6 +1306,20 @@ if game.pressed("r"):
     game.wipe()
 ```
 
+### `game.grid(rows, colors="#ffffff", x=0, y=0, size=10, cell_w=None)`
+
+Draw a whole screen of coloured characters in one call: ASCII art, text-mode games, roguelikes. rows is a list of strings (one per row) or a multi-line string. colors is one colour for everything, or one per cell: a list of rows of "#rrggbb" strings or (r, g, b) tuples, or a numpy array shaped (rows, cols, 3). size is the cell height in pixels; cells are 0.6 of that wide unless you give cell_w. Ten thousand cells still runs at full speed, where ten thousand labels would crawl. It stays until the next game.grid() call, sits above the ink and below the sprites, and game.grid(None) removes it.
+
+Full page: https://play.pyweblib.org/docs/game/grid/
+
+```python
+game.grid(["#######",
+           "#@....#",
+           "#..$..#",
+           "#######"], "#22d3a5", size=24)
+game.frame()
+```
+
 ### `game.save_image(surface=None, filename=None, ask=False)`
 
 Save the picture as a PNG on the player's computer. It hands the file to the browser and returns immediately, so it is safe to call inside the game loop. surface=None saves what you can see, sprites and all; surface="ink" saves JUST the stamped layer, so artwork comes out clean with no scoreboard over it. ask=True opens a proper "where shall I put it?" dialog (Chrome and Edge, and only while the keypress is still fresh), otherwise it goes to Downloads.

@@ -42,6 +42,7 @@
           <a href="#over">Ending a game</a>
           <a href="#sound">Sound</a>
           <a href="#ink">Drawing that stays</a>
+          <a href="#grid">Character grids</a>
           <a href="#limits">What it can do</a>
         </nav>
 
@@ -276,6 +277,43 @@ while game.playing():
     game.save_image("ink")            # just the drawing, no UI
     # game.save_image(None, "art.png", ask=True)   # or pick where it goes</pre>
           <p class="callout"><strong>A real save dialog is a bonus, not a promise.</strong> <code>ask=True</code> opens a proper "where shall I put it?" box, but only on Chrome and Edge, and only while the keypress that asked for it is still fresh. Everywhere else the file simply lands in Downloads, which is what happens by default anyway.</p>
+        </section>
+
+        <section id="grid">
+          <h2>A screen of characters</h2>
+          <p>Some games are made of letters: a maze of <code>#</code> walls with an <code>@</code> hero, a falling-letters typing game, ASCII art. <code>game.grid()</code> draws a whole grid of coloured characters in one call, so even ten thousand of them run at full speed. Give it a list of strings, one per row, and a colour:</p>
+          <pre class="guide-code language-python" id="ex-grid">import game
+
+game.window(480, 300, background="#05070d")
+maze = ["####################",
+        "#@.....#...........#",
+        "#.####.#.#######.#.#",
+        "#.#....#.......#.#.#",
+        "#.#.##########.#.#.#",
+        "#...............#.$#",
+        "####################"]
+px, py = 1, 1
+
+def put(x, y, ch):
+    row = maze[y]
+    maze[y] = row[:x] + ch + row[x + 1:]
+
+while game.playing():
+    nx, ny = px, py
+    if game.pressed("left"):  nx -= 1
+    if game.pressed("right"): nx += 1
+    if game.pressed("up"):    ny -= 1
+    if game.pressed("down"):  ny += 1
+    if maze[ny][nx] == "$":
+        game.game_over("Treasure!", retry=True)
+    if maze[ny][nx] != "#":
+        put(px, py, ".")
+        px, py = nx, ny
+        put(px, py, "@")
+    game.grid(maze, "#22d3a5", x=100, y=60, size=24)
+    game.frame(10)</pre>
+          <p><button type="button" class="btn btn-primary" data-load="ex-grid">Try it in the Playground <svg class="btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h9M8 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></p>
+          <p>For a different colour in every cell, pass a list of rows of colours instead of one colour. With <code>import numpy</code> you can hand it a whole array at once. See <a href="grid/"><code>game.grid()</code></a> for the details.</p>
         </section>
 
         <section id="limits">

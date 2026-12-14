@@ -834,6 +834,92 @@ def _pyrun_install_game():
         # Erase all the ink at once, leaving the sprites alone.
         _ink.append(["w"])
 
+    # ---- Grid: a screen of coloured characters ------------------------------
+    # For ASCII art, text-mode games and roguelikes. One call draws the whole
+    # grid, however many cells, so it stays fast where thousands of labels
+    # would crawl. It sits above the ink and below the sprites, and stays put
+    # until the next grid() call (grid(None) removes it).
+    #   game.grid(["#####", "#@..#", "#####"], "#22d3a5", size=20)
+    # colors can be one colour for everything, or one colour per cell: a list
+    # of rows holding "#rrggbb" strings or (r, g, b) tuples, or a numpy array
+    # shaped (rows, cols, 3) with values 0-255.
+    _GRID_NAMED = {"white": (255, 255, 255), "black": (0, 0, 0),
+                   "red": (255, 0, 0), "green": (0, 160, 0),
+                   "blue": (0, 0, 255), "yellow": (255, 255, 0),
+                   "cyan": (0, 255, 255), "magenta": (255, 0, 255),
+                   "orange": (255, 165, 0), "purple": (128, 0, 128),
+                   "pink": (255, 192, 203), "grey": (128, 128, 128),
+                   "gray": (128, 128, 128)}
+    _grid_rgb_cache = {}
+
+    def _grid_rgb(c):
+        if isinstance(c, str):
+            hit = _grid_rgb_cache.get(c)
+            if hit is not None:
+                return hit
+            s = c.strip().lower()
+            if s in _GRID_NAMED:
+                rgb = _GRID_NAMED[s]
+            else:
+                h = s.lstrip("#")
+                if len(h) == 3:
+                    h = h[0] * 2 + h[1] * 2 + h[2] * 2
+                if len(h) != 6:
+                    raise ValueError("game.grid: can't read the colour " + repr(c))
+                rgb = (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+            _grid_rgb_cache[c] = rgb
+            return rgb
+        r, g, b = c[0], c[1], c[2]
+        return (max(0, min(255, int(r))), max(0, min(255, int(g))),
+                max(0, min(255, int(b))))
+
+    def grid(cells, colors="#ffffff", x=0, y=0, size=10, cell_w=None):
+        if cells is None:
+            _io.grid("", "", 0, 0, 0, 0, 0, 0)
+            return
+        # Rows of text. Accepts a multi-line string, a list of strings, or a
+        # 2D list / numpy array of single characters.
+        if isinstance(cells, str):
+            rows_txt = cells.split(chr(10))
+        elif hasattr(cells, "tolist") and hasattr(cells, "shape"):
+            rows_txt = ["".join(r) for r in cells.tolist()]
+        else:
+            rows_txt = [r if isinstance(r, str) else "".join(str(ch) for ch in r)
+                        for r in cells]
+        nrows = len(rows_txt)
+        ncols = max((len(r) for r in rows_txt), default=0)
+        if nrows == 0 or ncols == 0:
+            _io.grid("", "", 0, 0, 0, 0, 0, 0)
+            return
+        text = "".join(r.ljust(ncols)[:ncols] for r in rows_txt)
+        # Colours as 3 bytes per cell, sent as a latin-1 string so the same
+        # plain-string call works on both runtimes with no proxies to leak.
+        if isinstance(colors, str) or (isinstance(colors, (tuple, list))
+                                       and len(colors) == 3
+                                       and not isinstance(colors[0], (list, tuple, str))):
+            rgb = bytes(_grid_rgb(colors))
+            cbytes = rgb * (nrows * ncols)
+        elif hasattr(colors, "shape") and hasattr(colors, "astype"):
+            if tuple(colors.shape) != (nrows, ncols, 3):
+                raise ValueError("game.grid: colors has shape " + str(tuple(colors.shape))
+                                 + " but the text is " + str(nrows) + " rows x "
+                                 + str(ncols) + " columns (it needs (rows, cols, 3))")
+            cbytes = colors.clip(0, 255).astype("uint8").tobytes()
+        else:
+            buf = bytearray(nrows * ncols * 3)
+            i = 0
+            for r in range(nrows):
+                row = colors[r] if r < len(colors) else ()
+                for c in range(ncols):
+                    if c < len(row):
+                        buf[i], buf[i + 1], buf[i + 2] = _grid_rgb(row[c])
+                    i += 3
+            cbytes = bytes(buf)
+        size = max(4, int(size))
+        cw = int(cell_w) if cell_w else max(3, round(size * 0.6))
+        _io.grid(text, cbytes.decode("latin-1"), ncols, nrows, cw, size,
+                 float(x), float(y))
+
     def _which_surface(surface, caller):
         which = "screen" if surface is None else str(surface).lower()
         if which not in ("screen", "ink"):
@@ -1282,6 +1368,7 @@ def _pyrun_install_game():
     mod.line = line
     mod.fade = fade
     mod.wipe = wipe
+    mod.grid = grid
     mod.save_image = save_image
     mod.copy_image = copy_image
     mod.pressed = pressed
@@ -2166,6 +2253,96 @@ del _pyrun_install_net
     }
   }
 
+  // ---- game.grid(): a screen of coloured characters ------------------------
+  // fillText per cell costs too much at ASCII-art sizes (a 168x74 grid is
+  // 12,432 cells, 60 times a second). Instead each glyph is drawn ONCE into a
+  // small alpha mask, and every frame the cells are written straight into one
+  // ImageData: a few hundred thousand integer stores, then one putImageData.
+  // The result lives on its own canvas, composited by draw() between the ink
+  // and the sprites, so it also survives a resize replay untouched.
+  let gameGrid = null;          // { canvas, x, y, w, h } or null
+  const GRID_MASKS = {};        // "cw,ch,scale" -> { charCode: [dx, dy, a, ...] }
+
+  function gridMask(cache, code, gw, gh) {
+    let m = cache[code];
+    if (m) return m;
+    const cv = document.createElement("canvas");
+    cv.width = gw; cv.height = gh;
+    const c = cv.getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "#fff";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = "bold " + Math.round(gh * 0.95) + "px Consolas, 'Courier New', monospace";
+    c.fillText(String.fromCharCode(code), gw / 2, gh / 2 + gh * 0.04);
+    const px = c.getImageData(0, 0, gw, gh).data;
+    const out = [];
+    for (let yy = 0; yy < gh; yy++) {
+      for (let xx = 0; xx < gw; xx++) {
+        const a = px[(yy * gw + xx) * 4 + 3];
+        if (a > 8) out.push(xx, yy, a);
+      }
+    }
+    m = new Int32Array(out);
+    cache[code] = m;
+    return m;
+  }
+
+  function renderGameGrid(text, cols, cw, chh, x, y, colors, rows) {
+    if (!text || !(cols > 0) || !(rows > 0)) { gameGrid = null; return; }
+    // Render at the canvas's own pixel density (capped), so the glyphs stay
+    // crisp on a high-DPI screen instead of being blown up from 1x.
+    const gc = gameCtx();
+    const dens = gc && gameLogicalW ? gc.canvas.width / gameLogicalW : 1;
+    const s = Math.max(1, Math.min(3, Math.round(dens)));
+    const gw = cw * s, gh = chh * s;
+    const W = cols * gw, H = rows * gh;
+    const key = cw + "," + chh + "," + s;
+    const cache = GRID_MASKS[key] || (GRID_MASKS[key] = {});
+    if (!gameGrid || !gameGrid.canvas) gameGrid = { canvas: document.createElement("canvas") };
+    const cv = gameGrid.canvas;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; gameGrid.img = null; }
+    const ctx = cv.getContext("2d");
+    if (!gameGrid.img) gameGrid.img = ctx.createImageData(W, H);
+    const img = gameGrid.img;
+    const buf = new Uint32Array(img.data.buffer);
+    buf.fill(0);
+    const n = Math.min(text.length, cols * rows);
+    for (let i = 0; i < n; i++) {
+      const code = text.charCodeAt(i);
+      if (code === 32) continue;
+      const m = gridMask(cache, code, gw, gh);
+      if (!m.length) continue;
+      const k = i * 3;
+      const rgb = (colors.charCodeAt(k + 2) << 16) | (colors.charCodeAt(k + 1) << 8) | colors.charCodeAt(k);
+      const base = ((i / cols) | 0) * gh * W + (i % cols) * gw;
+      for (let j = 0; j < m.length; j += 3) {
+        buf[base + m[j + 1] * W + m[j]] = ((m[j + 2] << 24) | rgb) >>> 0;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    gameGrid.x = x; gameGrid.y = y; gameGrid.w = cols * cw; gameGrid.h = rows * chh;
+  }
+
+  // The grid as a small picture for a published thumbnail. Thumbnails are
+  // otherwise a list of sprite positions redrawn by preview.js, but a grid can
+  // be 12,000 cells, so a JPEG (on the scene's background, no alpha) is far
+  // smaller than the cells would be as JSON. Null when there is no grid.
+  window.PWL = window.PWL || {};
+  window.PWL.gameGridThumb = function (bg) {
+    if (!gameGrid || !gameGrid.canvas || !gameGrid.w) return null;
+    const k = Math.min(1, 480 / Math.max(gameGrid.w, gameGrid.h));
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(gameGrid.w * k));
+    cv.height = Math.max(1, Math.round(gameGrid.h * k));
+    const c = cv.getContext("2d");
+    c.fillStyle = String(bg || "#0b1020");
+    c.fillRect(0, 0, cv.width, cv.height);
+    c.drawImage(gameGrid.canvas, 0, 0, cv.width, cv.height);
+    let src;
+    try { src = cv.toDataURL("image/jpeg", 0.8); } catch (e) { return null; }
+    return { x: gameGrid.x, y: gameGrid.y, w: gameGrid.w, h: gameGrid.h, src: src };
+  };
+
   // ---- Saving a game picture ----------------------------------------------
   // Both runtimes keep every canvas on the main thread (the worker only ever
   // posts drawing instructions over), so there is one code path here and no
@@ -2727,6 +2904,7 @@ del _pyrun_install_net
       lastGameSceneJson = null;
       fitRetries = 0;
       resetGameInk();   // a new run starts on a blank layer, not last run's drawing
+      gameGrid = null;
       const c = gameCtx();
       if (c) {
         c.canvas.style.cursor = "";
@@ -2820,6 +2998,7 @@ del _pyrun_install_net
       lastGameSceneJson = null;
       fitRetries = 0;
       resetGameInk();   // the layer matches the window the game just asked for
+      gameGrid = null;
       c.canvas.style.background = String(bg || "#0b1020");
       c.canvas.style.cursor = "";
       fitGameCanvas();
@@ -2844,6 +3023,10 @@ del _pyrun_install_net
     nextFrame: function (seconds) { return interruptibleSleep(frameWait(seconds)); },
     saveImage: function (which, name, ask) { saveGamePicture(which, name, !!ask); },
     copyImage: function (which) { copyGamePicture(which); },
+    grid: function (text, colors, cols, rows, cw, ch, x, y) {
+      renderGameGrid(String(text || ""), Number(cols) | 0, Number(cw) | 0, Number(ch) | 0,
+                     Number(x) || 0, Number(y) || 0, String(colors || ""), Number(rows) | 0);
+    },
     draw: function (json, isReplay) {
       let scene;
       try { scene = JSON.parse(json); } catch (e) { return; }
@@ -2876,6 +3059,9 @@ del _pyrun_install_net
       // reads over the top of a drawing that has been building up all game.
       if (gameInk && gameInk.width) {
         c.drawImage(gameInk, 0, 0, gameLogicalW, gameLogicalH);
+      }
+      if (gameGrid && gameGrid.canvas && gameGrid.w) {
+        c.drawImage(gameGrid.canvas, gameGrid.x, gameGrid.y, gameGrid.w, gameGrid.h);
       }
       (scene.sprites || []).forEach(function (s) {
         // Angle (degrees) spins the sprite and scale_x / scale_y stretch or
@@ -3730,6 +3916,7 @@ del _pyrun_install_net
       } else if (m.io === "s") {
         if (m.op === "stdout") appendToActive(a[0], "stdout");
         else if (m.op === "stderr") appendToActive(a[0], "stderr");
+        else if (m.op === "info") appendToActive(a[0], "info");
         else if (m.op === "writeColored") SANDBOX_IO.writeColored(a[0], a[1]);
         else if (m.op === "clearOutput") SANDBOX_IO.clearOutput();
         else if (m.op === "requestInput") workerRequestInput(a[0]);
@@ -3781,6 +3968,26 @@ del _pyrun_install_net
       s.onerror = function () { reject(new Error("Couldn't reach the Python runtime CDN.")); };
       document.head.appendChild(s);
     });
+  }
+
+  // Extra packages a program may import, fetched from the Pyodide CDN the first
+  // time a run needs them. An allowlist, not "whatever it imports": Pyodide
+  // also hosts things like pygame-ce that would download megabytes and then
+  // fail, and a clear ModuleNotFoundError is the better lesson there.
+  const AUTO_PACKAGES = ["numpy"];
+  async function loadAutoPackages(py, code, say) {
+    let names = [];
+    try {
+      const found = py.pyodide_py.code.find_imports(code);
+      names = found.toJs();
+      found.destroy();
+    } catch (e) { return; }   // a syntax error: let the real run report it
+    const want = AUTO_PACKAGES.filter(function (p) {
+      return names.indexOf(p) !== -1 && !py.loadedPackages[p];
+    });
+    if (!want.length) return;
+    if (say) say("Loading " + want.join(", ") + " (one-time download)…");
+    await py.loadPackage(want, { messageCallback: function () {} });
   }
 
   async function ensurePyodide() {
@@ -3982,6 +4189,7 @@ del _pyrun_install_net
       if (opts.onRunStart) opts.onRunStart();
       try {
         const py = await ensurePyodide();
+        await loadAutoPackages(py, getCode(), function (m) { runner.appendOut(m, "info"); });
         setRunMode("busy");
         // A game can ask to restart itself (game_over(retry=True)); re-run the
         // whole program each time it does, until it ends normally or is stopped.

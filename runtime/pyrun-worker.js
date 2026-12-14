@@ -90,6 +90,9 @@ const GAME_IO = {
     post("g", "setup", [w, h, bg]);
   },
   setCursor: function (hidden) { post("g", "setCursor", [hidden]); },
+  grid: function (text, colors, cols, rows, cw, ch, x, y) {
+    post("g", "grid", [String(text), String(colors), cols, rows, cw, ch, x, y]);
+  },
   fullscreen: function (on) { post("g", "fullscreen", [!!on]); },
   submitScore: function (points) { post("g", "submitScore", [points]); },
   // Save games. Writes go to the main thread to hit localStorage, and also
@@ -264,6 +267,16 @@ self.onmessage = async function (e) {
       // Fresh state each run, like the main-thread path.
       Atomics.store(mem.ctrl, CTRL.STOP, 0);
       mem.interruptView[0] = 0;
+      // Same allowlist as AUTO_PACKAGES in pyrun.js.
+      try {
+        const found = pyodide.pyodide_py.code.find_imports(msg.code);
+        const names = found.toJs(); found.destroy();
+        const want = ["numpy"].filter(function (p) { return names.indexOf(p) !== -1 && !pyodide.loadedPackages[p]; });
+        if (want.length) {
+          post("s", "info", ["Loading " + want.join(", ") + " (one-time download)…"]);
+          await pyodide.loadPackage(want, { messageCallback: function () {} });
+        }
+      } catch (e) {}
       // A game can ask to restart itself (game_over(retry=True)); re-run the
       // whole program each time it does, until it ends normally or is stopped.
       do {

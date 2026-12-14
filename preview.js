@@ -489,6 +489,27 @@
   }
 
   // Paint a saved runtime scene (real sprite positions captured at publish time).
+  // Decoded grid pictures, by data URL. Returns the image once it has loaded,
+  // else null, and calls onReady the first time it finishes so the card can
+  // redraw with it.
+  const GRID_IMG = {};
+  function gridImage(src, onReady) {
+    if (!src || typeof src !== "string" || src.indexOf("data:image/") !== 0) return null;
+    let e = GRID_IMG[src];
+    if (!e) {
+      e = GRID_IMG[src] = { img: new Image(), ok: false, waiting: [] };
+      e.img.onload = function () {
+        e.ok = true;
+        const w = e.waiting; e.waiting = [];
+        w.forEach(function (f) { try { f(); } catch (err) {} });
+      };
+      e.img.src = src;
+    }
+    if (e.ok) return e.img;
+    if (onReady) e.waiting.push(onReady);
+    return null;
+  }
+
   function renderScene(scene, canvas) {
     fitBuffer(canvas);
     const ctx = canvas.getContext("2d");
@@ -508,6 +529,12 @@
     ctx.beginPath();
     ctx.rect(ox, oy, W * scale, H * scale);
     ctx.clip();
+    // A game.grid() picture sits under the sprites, as it does live.
+    const gi = scene.grid && gridImage(scene.grid.src, function () { renderScene(scene, canvas); });
+    if (gi) {
+      ctx.drawImage(gi, ox + scene.grid.x * scale, oy + scene.grid.y * scale,
+                    scene.grid.w * scale, scene.grid.h * scale);
+    }
     (scene.sprites || []).forEach(function (s) {
       const ang = Number(s.angle) || 0;
       const sx = (s.sx == null || !isFinite(+s.sx)) ? 1 : +s.sx;
@@ -608,7 +635,7 @@
           renderTurtle(scene, canvas);
           return "turtle";
         }
-        if (scene && scene.sprites && scene.sprites.length) {
+        if (scene && scene.sprites && (scene.sprites.length || scene.grid)) {
           renderScene(scene, canvas);
           setTimeout(function () { try { renderScene(scene, canvas); } catch (e) {} }, 150);
           return "scene";

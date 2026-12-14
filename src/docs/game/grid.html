@@ -1,0 +1,138 @@
+<!--
+{
+  "title": "game.grid() | PyWebLib docs",
+  "description": "game.grid(rows, colors) draws a whole screen of coloured characters in your PyWebLib Python game: ASCII art, text-mode games and roguelikes, thousands of cells at full speed.",
+  "card": "og-game.png",
+  "cardAlt": "A chicken sprite walking in a PyWebLib browser game.",
+  "ogTitle": "game.grid(): ASCII art and text-mode games at full speed",
+  "scripts": [
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js",
+    "https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js",
+    "https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js",
+    "supabase-config.js",
+    "auth.js",
+    "docs-page.js"
+  ]
+}
+-->
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <p class="fn-crumbs"><a href="../../">Docs</a> &rsaquo; <a href="../../#sec-game">game library</a></p>
+        <h1><code>game.grid()</code></h1>
+        <p class="lead">Draw a whole screen of coloured characters in one call. It is the tool for ASCII art, text-mode games, mazes and roguelikes. Ten thousand cells still run at full speed.</p>
+      </div>
+    </section>
+
+    <div class="container section">
+      <article class="guide">
+
+        <section id="signature">
+          <h2>How to write it</h2>
+          <code class="fn-sig">game.grid(rows, colors="#ffffff", x=0, y=0, size=10, cell_w=None)</code>
+          <dl class="fn-params">
+            <div>
+              <dt>rows</dt>
+              <dd>The characters. A list of strings, one string per row, like <code>["###", "#@#", "###"]</code>. A single string with line breaks works too, and so does a 2D list (or numpy array) of single characters. Spaces are left empty, so the background shows through.</dd>
+            </div>
+            <div>
+              <dt>colors</dt>
+              <dd>One colour for every cell, as a hex code like <code>"#22d3a5"</code>, a simple name like <code>"red"</code>, or an <code>(r, g, b)</code> tuple. Or one colour per cell: a list of rows, each a list of colours, the same shape as <code>rows</code>. A numpy array shaped <code>(rows, columns, 3)</code> with values from 0 to 255 is the fastest of all.</dd>
+            </div>
+            <div>
+              <dt>x, y</dt>
+              <dd>Where the grid's top-left corner goes, in game coordinates. <code>(0, 0)</code> is the top-left of the window.</dd>
+            </div>
+            <div>
+              <dt>size</dt>
+              <dd>How tall each cell is, in pixels. Cells are <code>0.6</code> of that wide, the shape of a typewriter letter, unless you set <code>cell_w</code> yourself.</dd>
+            </div>
+          </dl>
+          <p>The grid shows at the next <code>game.frame()</code> and stays until you call <code>game.grid()</code> again. To change it, change your rows and call it again every frame. <code>game.grid(None)</code> removes it.</p>
+        </section>
+
+        <section id="example">
+          <h2>A full example: rainbow rain</h2>
+          <p>Letters fall down the screen, each column a different colour. Every frame builds the rows as strings and a matching list of colours:</p>
+          <pre class="guide-code language-python" id="ex-rain">import game
+import random
+
+COLS, ROWS = 60, 30
+game.window(COLS * 8, ROWS * 13, background="#000000")
+
+drops = [random.randint(-ROWS, 0) for c in range(COLS)]
+hues = ["#ff4d6d", "#ffa94d", "#ffe066", "#69db7c", "#4dabf7", "#b197fc"]
+
+while game.playing():
+    rows = []
+    colors = []
+    for r in range(ROWS):
+        line = ""
+        line_colors = []
+        for c in range(COLS):
+            if 0 &lt;= drops[c] - r &lt; 6:          # a tail 6 cells long
+                line += random.choice("01ABCDEF#$%&amp;")
+            else:
+                line += " "
+            line_colors.append(hues[c % len(hues)])
+        rows.append(line)
+        colors.append(line_colors)
+    for c in range(COLS):
+        drops[c] += 1
+        if drops[c] - 6 &gt; ROWS:
+            drops[c] = random.randint(-10, 0)
+    game.grid(rows, colors, size=13, cell_w=8)
+    game.frame(20)</pre>
+          <p><button type="button" class="btn btn-primary" data-load="ex-rain">Try it in the Playground <svg class="btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h9M8 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></p>
+        </section>
+
+        <section id="why">
+          <h2>Why not just use labels?</h2>
+          <p>You <em>could</em> make every character its own <code>game.label()</code>. For a 20 by 10 board that is 200 labels and it is fine. A full screen of ASCII art is more like 10,000, and every label is redrawn from scratch every frame, so it crawls.</p>
+          <p><strong><code>game.grid()</code> is one thing, not ten thousand.</strong> Each letter shape is drawn once and remembered, and the whole grid is painted in a single pass. That is why it keeps up at full speed.</p>
+          <p class="callout"><strong>The rule of thumb:</strong> if a character needs to move smoothly, collide or be clicked, make it a label. If it lives in a grid square, put it in the grid.</p>
+        </section>
+
+        <section id="numpy">
+          <h2>Going big with numpy</h2>
+          <p>PyWebLib can load <code>numpy</code>, the maths library real scientists use. Just <code>import numpy as np</code> at the top: the first run downloads it (a few seconds), after that it is instant. numpy works on a whole grid of numbers at once, which is how a program can light up every cell of a big grid sixty times a second.</p>
+          <pre class="guide-code language-python">import game
+import numpy as np
+
+game.window(480, 300)
+ys, xs = np.mgrid[0:30, 0:80]                     # a row and column number for every cell
+t = 0.0
+while game.playing():
+    t += 0.1
+    wave = np.sin(xs * 0.2 + t) + np.cos(ys * 0.3 - t)   # every cell at once
+    colors = np.zeros((30, 80, 3))
+    colors[:, :, 0] = 128 + 120 * np.sin(wave)
+    colors[:, :, 2] = 128 + 120 * np.cos(wave)
+    game.grid(["@" * 80] * 30, colors, size=10)
+    game.frame()</pre>
+        </section>
+
+        <section id="mistakes">
+          <h2>Why isn't my grid showing?</h2>
+          <ul>
+            <li><strong>There's no <code>game.frame()</code> after it.</strong> Like everything else, the grid appears when the frame is drawn.</li>
+            <li><strong>It's off the screen, or too big.</strong> A 100-column grid at <code>size=20</code> is 1,200 pixels wide. Make the window bigger or the size smaller.</li>
+            <li><strong>The colours don't line up.</strong> A per-cell colour list needs one row of colours for every row of text. A numpy array must be shaped <code>(rows, columns, 3)</code>; the error message tells you which shape it got.</li>
+            <li><strong>A sprite is on top of it.</strong> The grid sits above the ink and under every sprite and label.</li>
+          </ul>
+        </section>
+
+        <section id="related">
+          <h2>Related</h2>
+          <div class="fn-related">
+            <a href="../label/">game.label()</a>
+            <a href="../plot/">game.plot()</a>
+            <a href="../frame/">game.frame()</a>
+            <a href="../window/">game.window()</a>
+          </div>
+          <p>New to making games? The <a href="../">game library guide</a> walks through a whole game step by step.</p>
+        </section>
+
+      </article>
+    </div>
+  </main>

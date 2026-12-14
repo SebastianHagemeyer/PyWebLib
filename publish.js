@@ -118,6 +118,8 @@
     if (!scene || !scene.sprites) return null;
     return {
       w: scene.w, h: scene.h, bg: scene.bg,
+      // A game.grid() picture (see gameGridThumb in pyrun.js), or absent.
+      grid: scene.grid || undefined,
       sprites: scene.sprites.map(function (s) {
         return { kind: s.kind, x: s.x, y: s.y, size: s.size, w: s.w, h: s.h,
                  text: s.text, color: s.color, art: s.art, asset: s.asset, angle: s.angle,
@@ -149,7 +151,13 @@
     // Use a captured scene only if it came from running THIS code: a game's
     // last frame, or a turtle program's finished-drawing poster.
     let scene = null;
-    if (P.lastGameScene && P.lastGameSceneCode === code) scene = P.lastGameScene;
+    if (P.lastGameScene && P.lastGameSceneCode === code) {
+      scene = P.lastGameScene;
+      // A game.grid() lives on its own layer, not in the sprite list: snapshot
+      // it now (once, at share time) so the thumbnail shows it.
+      const g = P.gameGridThumb ? P.gameGridThumb(scene.bg) : null;
+      if (g) scene = Object.assign({}, scene, { grid: g });
+    }
     else if (P.lastTurtleScene && P.lastTurtleSceneCode === code) scene = P.lastTurtleScene;
     const user = PWL.auth && PWL.auth.user();
 
