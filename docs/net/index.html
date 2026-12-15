@@ -33,14 +33,14 @@
   <meta property="og:site_name" content="PyWebLib" />
   <meta property="og:url" content="https://play.pyweblib.org/docs/net/" />
   <meta property="og:title" content="Multiplayer Python in six lines" />
-  <meta property="og:description" content="Everyone who joins the same room name plays together. No server to run and no account to make." />
+  <meta property="og:description" content="Sign in to PyWebLib and join the same room to play together. There is no server to set up." />
   <meta property="og:image" content="https://play.pyweblib.org/assets/og/og-net.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Six lines of Python that put a whole class in the same game." />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Multiplayer Python in six lines" />
-  <meta name="twitter:description" content="Everyone who joins the same room name plays together. No server to run and no account to make." />
+  <meta name="twitter:description" content="Sign in to PyWebLib and join the same room to play together. There is no server to set up." />
   <meta name="twitter:image" content="https://play.pyweblib.org/assets/og/og-net.png" />
   <meta name="twitter:image:alt" content="Six lines of Python that put a whole class in the same game." />
 
@@ -81,7 +81,7 @@
       <div class="container">
         <p class="eyebrow">Docs &middot; Guide</p>
         <h1>Playing together</h1>
-        <p class="lead">Type <code>import net</code> next to <code>import game</code> and your sprite shows up on your friends' screens. Everyone who joins the same <strong>room name</strong> plays together: no server to run, no accounts, no setup. This page builds a real game of bomb tag from six lines up. Every example has a <strong>Try it</strong> button.</p>
+        <p class="lead">Type <code>import net</code> next to <code>import game</code> and your sprite shows up on your friends' screens. Sign in to PyWebLib and join the same <strong>room name</strong> to play together. There is no server to set up. This page builds a real game of bomb tag from six lines up. Every example has a <strong>Try it</strong> button.</p>
       </div>
     </section>
 
@@ -119,7 +119,10 @@ while game.playing():
 
     game.frame(30)</pre>
           <p><button type="button" class="btn btn-primary" data-load="ex-first">Try it in the Playground <svg class="btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h9M8 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></p>
-          <p class="callout"><strong>How to test it on your own.</strong> Open PyWebLib in a <strong>second browser tab</strong> and run the same code there. Each tab is a separate player, so you can drive both and watch them move on each other's screens. Pick a room name nobody else will guess, or you may find a stranger already driving around in it.</p>
+          <div class="callout">
+            <p><strong>How to test it on your own.</strong> Open PyWebLib in a <strong>second signed-in tab</strong> and run the same code there. Each tab is a separate player. Give both tabs the same room name and pick a name others are unlikely to use.</p>
+            <p>If you are preparing a classroom exercise, open the Playground in a private window or a temporary browser such as <a href="https://cloudbrowser.tv/browser-sandbox">Cloudbrowser Browser Sandbox</a> to see what students get before signing in. A plain Python snippet still runs. <code>net.join()</code> shows a sign-in message and <code>net.status()</code> returns <code>"unavailable"</code>.</p>
+          </div>
         </section>
 
         <section id="others">
